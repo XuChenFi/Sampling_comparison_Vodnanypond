@@ -468,28 +468,77 @@ p4_c_pair <- ggplot() +
 Figure_4 <- ((p4_a_nmds | p4_b_disp)/p4_c_pair) + plot_layout(widths = c(1.18, 1.05, 0.95))
 ggsave("Figures/Fig4_Community_Dispersion_CPUE.pdf", Figure_4 , width = 16.5, height = 5.6, units = "in", device = pdf_dev)
 
-
 # ==============================================================================
-# FIGURE 5: FOUR-PANEL MASTER FIGURE
+# FIGURE 5: LENGTH DISTRIBUTION COMPARISON
+# ==============================================================================
+selec <- fish_indiv %>%
+  filter(Species == "Pseudorasbora parva") %>%
+  filter(Month != "Sep")
+
+n_stats <- selec %>%
+  group_by(Metod_ID) %>%
+  summarise(n = n(), .groups = "drop") %>%
+  mutate(label = ifelse(Metod_ID == "C", paste0("n=", n, "\n(no Sep)"), paste0("(n=", n, ")")))
+
+pairwise.test <- selec %>% t_test(SL_mm ~ Metod_ID)
+sig_only <- pairwise.test %>% filter(p.adj < 0.05)
+sig_xy <- sig_only %>% add_xy_position(x = "Metod_ID", step.increase = 0.15)
+
+p <- ggplot(selec, aes(x = Metod_ID, y = SL_mm)) +
+  geom_violin(aes(fill = Metod_ID, color = Metod_ID), scale = "width", width = 0.78, trim = TRUE, alpha = 0.22, linewidth = 0.45, show.legend = FALSE) +
+  geom_jitter(aes(color = Metod_ID), width = 0.11, height = 0, shape = 16, size = 1.5, alpha = 0.42, show.legend = FALSE) +
+  geom_boxplot(width = 0.2, color = "black", fill = NA, outlier.shape = NA, linewidth = 0.5) +
+  geom_text(data = n_stats, aes(x = Metod_ID, y = min(selec$SL_mm) - 1, label = label), vjust = 1, size = 3.2, fontface = "bold", color = "#4B5563") +
+  labs(x = "Gear configuration", y = bquote(atop("Standard length (SL, mm)", italic("Pseudorasbora parva")))) +
+  stat_pvalue_manual(sig_xy, label = "p.adj.signif") +
+  scale_fill_manual(values = pal_methods) +
+  scale_color_manual(values = pal_methods) +
+  scale_y_continuous(limits = c(min(selec$SL_mm) - 12, NA)) +
+  theme_bw(base_size = 9) +
+  theme(panel.grid = element_blank(), axis.text = element_text(face = "bold", size = 11.5, color = "#111827"), axis.title = element_text(size = 11.5, color = "#111827"), strip.background = element_rect(fill = alpha("grey90", 0.3), color = "grey80"), axis.ticks = element_line(colour = "#1F2937", linewidth = 0.55), axis.ticks.length = unit(3, "pt"))
+
+ggsave(  filename = "Figures/Fig5_Pseudorasbora_parva_SL_mm.pdf",
+  plot = p,  width = 7,  height = 5,  units = "in")
+# ==============================================================================
+# FIGURE 6: FOUR-PANEL MASTER FIGURE
 # Economics, operational requirements and global transferability
 # ==============================================================================
-gear_lv <- c(  "Trap",  "Lift net",  "Cast net",  "Electrofishing")
 
-pal_gear <- c(  "Trap"           = "#D55E00",
+
+# ------------------------------------------------------------------------------
+# 1. GEAR LEVELS AND COLOUR PALETTE
+# ------------------------------------------------------------------------------
+
+gear_lv <- c(
+  "Trap",
+  "Lift net",
+  "Cast net",
+  "Electrofishing"
+)
+
+pal_gear <- c(
+  "Trap"           = "#D55E00",
   "Lift net"       = "#009E73",
   "Cast net"       = "#E69F00",
-  "Electrofishing" = "#334155")
+  "Electrofishing" = "#334155"
+)
 
-pal_countries <- c(  "Bangladesh"     = "#E69F00",
+pal_countries <- c(
+  "Bangladesh"     = "#E69F00",
   "Nigeria"        = "#009E73",
   "US"             = "#0072B2",
-  "This study (CZ)" = "#D55E00")
+  "This study (CZ)" = "#D55E00"
+)
 
 # Consistent gear ordering across all panels
 y_scale <- scale_y_discrete(
   limits = rev(gear_lv),
   drop = FALSE
 )
+
+# ------------------------------------------------------------------------------
+# 2. GEAR-LEVEL COST AND OPERATIONAL DATA
+# ------------------------------------------------------------------------------
 
 gear_df <- tibble(
   gear = gear_lv,
@@ -505,7 +554,9 @@ gear_df <- tibble(
     times_trap = device_eur / min(device_eur)
   )
 
-#OPERATIONAL REQUIREMENTS TABLE
+# ------------------------------------------------------------------------------
+# 3. OPERATIONAL REQUIREMENTS TABLE
+# ------------------------------------------------------------------------------
 
 work_df <- gear_df %>%
   select(
@@ -527,7 +578,9 @@ work_df <- gear_df %>%
     )
   )
 
-# INTERNATIONAL PRICE COMPARISON DATA
+# ------------------------------------------------------------------------------
+# 4. INTERNATIONAL PRICE COMPARISON DATA
+# ------------------------------------------------------------------------------
 
 cost_table_s2 <- tibble(
   Country = rep(
@@ -557,7 +610,9 @@ cost_table_s2 <- tibble(
     Gear_chr = as.character(Gear)
   )
 
-#PRICE RANGES AND RELATIVE COST RATIOS
+# ------------------------------------------------------------------------------
+# 5. PRICE RANGES AND RELATIVE COST RATIOS
+# ------------------------------------------------------------------------------
 
 gear_ranges <- cost_table_s2 %>%
   group_by(Gear) %>%
@@ -576,7 +631,9 @@ gear_ranges <- cost_table_s2 %>%
     )
   )
 
-#FIGURE THEME
+# ------------------------------------------------------------------------------
+# 6. COMMON FIGURE THEME
+# ------------------------------------------------------------------------------
 
 theme_fig5_master <- function(base_size = 9) {
   
@@ -980,7 +1037,6 @@ ggsave(
   filename = "Figures/Figure_5_master_economics_global_transferability.pdf",  plot = Figure_5,
   width = 16,  height = 11,  units = "in",  device = cairo_pdf,  bg = "white")
 
-
 # ------------------------------------------------------------------------------
 # General linear mixed effect modelling
 # ------------------------------------------------------------------------------
@@ -1001,32 +1057,5 @@ df_model <- fish_by_event_sp%>%mutate(Month = case_when(
 m1 <- glmmTMB(
   log(Count) ~ Metod_ID + Species + Sample_No + Month + (1 | Pond_No),
   data = df_model, 
-  family = gaussian(link = "identity")
-)
-
-a<-summary(m1)
-model_parameters(m1, ci = 0.95)
-r2_nakagawa(m1, tolerance = 1e-100)
-res<-emmeans::emmeans(m1, ~ Metod_ID, component="response")
-summary(res)
-res<-emmeans::emmeans(m1, ~ Species, component="response")
-summary(res)
-res<-emmeans::emmeans(m1, ~ Month, component="response")
-summary(res)
-res<-emmeans::emmeans(m1, ~ Sample_No, component="response")
-summary(res)
-
-df_model2 <- fish_indiv%>%mutate(Month = case_when(
-  Month == "Apr" ~ 4,
-  Month == "May" ~ 5,
-  Month == "Jun" ~ 6,
-  Month == "Jul" ~ 7,
-  Month == "Aug" ~ 8,
-  Month == "Sep" ~ 9,
-  Month == "Oct" ~ 10))%>%filter(Species == "Pseudorasbora parva")
-
-m1 <- glmmTMB(
-  log(`SL (mm)`) ~ Metod_ID + Sample_No + Month + (1 | Pond_No),
-  data = df_model2, 
   family = gaussian(link = "identity")
 )
