@@ -1059,3 +1059,33 @@ m1 <- glmmTMB(
   data = df_model, 
   family = gaussian(link = "identity")
 )
+
+summary(m1)
+model_parameters(m1, ci = 0.95)
+r2_nakagawa(m1, tolerance = 1e-100)
+res<-emmeans::emmeans(m1, ~ Metod_ID, component="response")
+summary(res)
+res<-emmeans::emmeans(m1, ~ Species, component="response")
+summary(res)
+res<-emmeans::emmeans(m1, ~ Month, component="response")
+summary(res)
+res<-emmeans::emmeans(m1, ~ Sample_No, component="response")
+summary(res)
+set.seed(123)
+sim_res <- simulateResiduals(fittedModel = m1, n = 1000)
+plot(sim_res)
+
+df_model2 <- fish_indiv%>%mutate(Month = case_when(
+  Month == "Apr" ~ 4,
+  Month == "May" ~ 5,
+  Month == "Jun" ~ 6,
+  Month == "Jul" ~ 7,
+  Month == "Aug" ~ 8,
+  Month == "Sep" ~ 9,
+  Month == "Oct" ~ 10))%>%filter(Species == "Pseudorasbora parva")
+
+m1 <- glmmTMB(
+  log(`SL (mm)`) ~ Metod_ID + Sample_No + Month + (1 | Pond_No),
+  data = df_model2, 
+  family = gaussian(link = "identity")
+)
